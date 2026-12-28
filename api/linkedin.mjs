@@ -1,6 +1,6 @@
 // Optional "Sign in with LinkedIn" and "Post now". Stores nothing.
-// Sign-in returns the member's name and photo to the page. Post now publishes one card the member chose:
-// the pop-up sends the card with LinkedIn's one-time code, so the access token never leaves this function.
+// Sign-in returns the member's name and photo to the page. Post now publishes the cards the member chose, as one post:
+// the pop-up sends the cards with LinkedIn's one-time code, so the access token never leaves this function.
 // Needs LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET in the Vercel project's environment variables.
 // vercel.json sends /auth/linkedin, /auth/linkedin/callback and /auth/linkedin/post here.
 
@@ -16,12 +16,12 @@ function finish(result, status = 200, postId) {
   return new Response(html, { status, headers: { ...BASE, 'Content-Type': 'text/html; charset=utf-8', 'Set-Cookie': cookie('', 0), 'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; frame-ancestors 'none'` } });
 }
 
-// Shown after someone allows posting. It asks the open page for the card, sends it here once and reports back.
+// Shown after someone allows posting. It asks the open page for the cards, sends them here once and reports back.
 function poster(id, code, state) {
   const nonce = crypto.randomUUID(), data = JSON.stringify({ id, code, state }).replace(/</g, '\\u003c');
-  const html = `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Posting to LinkedIn</title><p>Posting your card. Keep this window open.</p>
+  const html = `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Posting to LinkedIn</title><p>Posting to LinkedIn. Keep this window open.</p>
 <script nonce="${nonce}">const d=${data},c=new BroadcastChannel('linkedin-post');let sent=false;history.replaceState(null,'','/auth/linkedin/callback');
-c.onmessage=async({data:m})=>{if(sent||m.id!==d.id||!m.card)return;sent=true;const f=new FormData();f.set('code',d.code);f.set('state',d.state);f.set('text',m.text);f.set('card',m.card);
+c.onmessage=async({data:m})=>{const cards=m.cards||(m.card?[m.card]:[]);if(sent||m.id!==d.id||!cards.length)return;sent=true;const f=new FormData();f.set('code',d.code);f.set('state',d.state);f.set('text',m.text);for(const k of cards)f.append('card',k);
 let r;try{r=await(await fetch('/auth/linkedin/post',{method:'POST',body:f})).json()}catch{r={error:'unsure'}}
 c.postMessage({id:d.id,result:r});document.querySelector('p').textContent=(r.url?'Posted.':'The post did not finish.')+' You can close this window.';setTimeout(()=>{c.close();window.close()},150)};
 c.postMessage({id:d.id,ready:true})</script></html>`;
@@ -50,10 +50,10 @@ async function post(req, redirect) {
   try { form = await req.formData(); } catch { return json({ error: 'failed' }, 400); }
   const state = form.get('state'), saved = savedState(req);
   if (!saved || saved !== state || !POSTING.test(saved)) return json({ error: 'expired' }, 401);
-  const card = form.get('card'), text = form.get('text')?.toString().replace(/\r\n/g, '\n'); // forms send line breaks as CRLF
-  if (typeof text !== 'string' || text.length > 3000 || !(card instanceof Blob) || card.size > 4e6) return json({ error: 'failed' }, 400);
-  const bytes = Buffer.from(await card.arrayBuffer());
-  if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') return json({ error: 'failed' }, 400);
+  const cards = form.getAll('card'), text = form.get('text')?.toString().replace(/\r\n/g, '\n'); // forms send line breaks as CRLF
+  if (typeof text !== 'string' || text.length > 3000 || !cards.length || cards.length > 9 || !cards.every(c => c instanceof Blob) || cards.reduce((n, c) => n + c.size, 0) > 4.2e6) return json({ error: 'failed' }, 400);
+  const images = await Promise.all(cards.map(async c => Buffer.from(await c.arrayBuffer())));
+  if (!images.every(b => /^(89504e470d0a1a0a|ffd8ff)/.test(b.subarray(0, 8).toString('hex')))) return json({ error: 'failed' }, 400); // PNG or JPEG
 
   let sending = false;
   try {
@@ -63,19 +63,23 @@ async function post(req, redirect) {
       method: 'POST', signal: AbortSignal.timeout(10000), body: JSON.stringify(body),
       headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json', 'X-Restli-Protocol-Version': '2.0.0' }
     });
-    const place = await call('assets?action=registerUpload', { registerUploadRequest: {
-      recipes: ['urn:li:digitalmediaRecipe:feedshare-image'], owner: author,
-      serviceRelationships: [{ relationshipType: 'OWNER', identifier: 'urn:li:userGeneratedContent' }]
-    } });
-    if (!place.ok) throw new Error(`register ${place.status}`);
-    const { value } = await place.json();
-    const { uploadUrl, headers } = value.uploadMechanism['com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest'];
-    const upload = await fetch(uploadUrl, { method: 'PUT', signal: AbortSignal.timeout(20000), body: bytes, headers: { ...headers, Authorization: `Bearer ${access_token}` } });
-    if (!upload.ok) throw new Error(`upload ${upload.status}`);
+    const upload = async bytes => {
+      const place = await call('assets?action=registerUpload', { registerUploadRequest: {
+        recipes: ['urn:li:digitalmediaRecipe:feedshare-image'], owner: author,
+        serviceRelationships: [{ relationshipType: 'OWNER', identifier: 'urn:li:userGeneratedContent' }]
+      } });
+      if (!place.ok) throw new Error(`register ${place.status}`);
+      const { value } = await place.json();
+      const { uploadUrl, headers } = value.uploadMechanism['com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest'];
+      const sent = await fetch(uploadUrl, { method: 'PUT', signal: AbortSignal.timeout(20000), body: bytes, headers: { ...headers, Authorization: `Bearer ${access_token}` } });
+      if (!sent.ok) throw new Error(`upload ${sent.status}`);
+      return value.asset;
+    };
+    const assets = await Promise.all(images.map(upload)); // keeps the order they were chosen in
     sending = true;
     const made = await call('ugcPosts', {
       author, lifecycleState: 'PUBLISHED',
-      specificContent: { 'com.linkedin.ugc.ShareContent': { shareCommentary: { text }, shareMediaCategory: 'IMAGE', media: [{ status: 'READY', media: value.asset }] } },
+      specificContent: { 'com.linkedin.ugc.ShareContent': { shareCommentary: { text }, shareMediaCategory: 'IMAGE', media: assets.map(media => ({ status: 'READY', media })) } },
       visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC' }
     });
     if (made.status < 500) sending = false; // LinkedIn answered, so we know whether it posted

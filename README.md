@@ -49,7 +49,7 @@ The button appears once both variables are set. Sign-in works only on addresses 
 
 Sign-in fills in the name and photo. LinkedIn does not share the headline this way, so it comes from the data archive or is typed in.
 
-**Post now** publishes one card and its text to the person's LinkedIn. It asks for posting permission only when someone presses it. Plain sign-in never does.
+**Post now** publishes one or more cards and the text as one post on the person's LinkedIn. It asks for posting permission only when someone presses it. Plain sign-in never does.
 
 ## Privacy
 
@@ -57,7 +57,7 @@ Sign-in fills in the name and photo. LinkedIn does not share the headline this w
 - So a refresh does not lose the cards, the tab keeps what they need in `sessionStorage`: this year's numbers, name, photo and most chatted person. Files and messages are never kept. **Clear my data** removes it.
 - Message text is never shown. The chat card uses names, dates and counts, and the name can be hidden.
 - If someone signs in, the function asks LinkedIn for their name and photo, passes them to the page and stores nothing. It never receives their files.
-- If someone chooses Post now, that card and its text pass through the function to LinkedIn. It keeps neither, and the access token is never stored or sent to the browser.
+- If someone chooses Post now, the cards they pick and the text pass through the function to LinkedIn. It keeps none of it, and the access token is never stored or sent to the browser.
 
 ## Development
 

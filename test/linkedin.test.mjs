@@ -60,9 +60,9 @@ test('missing keys are reported', async () => {
 // Post now
 const ID = '11111111-1111-4111-8111-111111111111', STATE = `post.${ID}.22222222-2222-4222-8222-222222222222`;
 const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1]);
-const send = ({ state = STATE, cookie = `li_state=${STATE}`, origin = 'https://recap.example', card = PNG, text = 'Hi (all)\n\n@you' } = {}) => {
+const send = ({ state = STATE, cookie = `li_state=${STATE}`, origin = 'https://recap.example', cards = [PNG], text = 'Hi (all)\n\n@you' } = {}) => {
   const body = new FormData();
-  body.set('code', 'c'); body.set('state', state); body.set('text', text); body.set('card', new Blob([card], { type: 'image/png' }));
+  body.set('code', 'c'); body.set('state', state); body.set('text', text); for (const c of cards) body.append('card', new Blob([c]));
   return handler.fetch(new Request('https://recap.example/auth/linkedin/post', { method: 'POST', body, headers: { host: 'recap.example', origin, cookie } }));
 };
 const linkedIn = (over = {}) => {
@@ -109,7 +109,7 @@ test('Post now uploads the card and publishes it with the text', async () => {
 });
 test('posts from elsewhere, with the wrong state or a bad card never reach LinkedIn', async () => {
   linkedIn();
-  for (const [bad, status] of [[{ origin: 'https://evil.example' }, 403], [{ cookie: 'x=1' }, 401], [{ state: 's', cookie: 'li_state=s' }, 401], [{ card: new Uint8Array(9) }, 400], [{ text: 'a'.repeat(3001) }, 400]])
+  for (const [bad, status] of [[{ origin: 'https://evil.example' }, 403], [{ cookie: 'x=1' }, 401], [{ state: 's', cookie: 'li_state=s' }, 401], [{ cards: [new Uint8Array(9)] }, 400], [{ cards: [PNG, new Uint8Array(9)] }, 400], [{ cards: [] }, 400], [{ cards: Array(10).fill(PNG) }, 400], [{ cards: [new Uint8Array(4.3e6)] }, 400], [{ text: 'a'.repeat(3001) }, 400]])
     assert.equal((await send(bad)).status, status);
   assert.equal(calls.length, 0);
 });
@@ -121,4 +121,19 @@ test('a failed upload is never published, and an unclear answer is not called a 
   assert.deepEqual(await (await send()).json(), { error: 'failed' });
   linkedIn({ ugcPosts: () => { throw new Error('timeout'); } });
   assert.deepEqual(await (await send()).json(), { error: 'unsure' });
+});
+test('several cards go into one post, in the order they were chosen', async () => {
+  linkedIn();
+  const plain = globalThis.fetch; let n = 0;
+  globalThis.fetch = async (url, init) => { // each image gets its own place, and the first upload finishes last
+    if (String(url).includes('registerUpload')) { const i = ++n; return Response.json({ value: { asset: `asset-${i}`, uploadMechanism: { 'com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest': { headers: {}, uploadUrl: `https://upload.example/${i}` } } } }); }
+    if (String(url).endsWith('/1')) await new Promise(r => setTimeout(r, 30));
+    return plain(url, init);
+  };
+  const JPG = new Uint8Array([255, 216, 255, 224, 2]);
+  assert.equal((await send({ cards: [PNG, JPG, PNG] })).status, 200);
+  const made = calls.filter(c => c.url.includes('ugcPosts'));
+  assert.equal(made.length, 1);
+  assert.deepEqual(JSON.parse(made[0].init.body).specificContent['com.linkedin.ugc.ShareContent'].media.map(m => m.media), ['asset-1', 'asset-2', 'asset-3']);
+  assert.deepEqual(new Uint8Array(calls.find(c => c.url.endsWith('/2')).init.body), JPG);
 });

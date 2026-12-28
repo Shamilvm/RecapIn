@@ -492,12 +492,60 @@
       }
       .draft {
         display: grid;
-        grid-template-columns: 11rem minmax(0, 1fr);
-        gap: 1.25rem;
+        gap: 1rem;
       }
-      .draft img {
+      .draft fieldset {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      .draft legend {
+        margin-bottom: 0.5rem;
+        padding: 0;
+      }
+      .picks {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.6rem;
+      }
+      .picks label {
+        position: relative;
+        display: block;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      .picks img {
+        display: block;
         width: 100%;
-        border-radius: 12px;
+        border-radius: 8px;
+        opacity: 0.45;
+      }
+      .picks :checked ~ img {
+        opacity: 1;
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .picks label:focus-within {
+        outline: 3px solid var(--fg);
+        outline-offset: 7px;
+      }
+      .picks i {
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        width: 24px;
+        height: 24px;
+        border: 2px solid #000;
+        border-radius: 50%;
+        background: #fff;
+        color: #fff;
+        font: 700 14px/20px var(--face);
+        text-align: center;
+      }
+      .picks :checked ~ i {
+        border-color: #fff;
+        background: var(--accent);
       }
       .draft .field {
         display: flex;
@@ -515,11 +563,8 @@
         resize: none;
       }
       @media (max-width: 480px) {
-        .draft {
-          grid-template-columns: 1fr;
-        }
-        .draft img {
-          max-width: 9rem;
+        .picks {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
         }
       }
       .link {
@@ -1179,8 +1224,8 @@
                 never part of that.
               </p>
               <p class="signin">
-                If you choose Post now, that one card and its text go through
-                our server to LinkedIn. Our server keeps neither, and it forgets
+                If you choose Post now, the cards you pick and their text go through
+                our server to LinkedIn. Our server keeps none of it, and it forgets
                 your permission as soon as the post is sent.
               </p>
             </div>
@@ -1420,11 +1465,14 @@
     </main>
 
     <dialog id="compose" aria-labelledby="composeTitle">
-      <h2 id="composeTitle">Post this card on LinkedIn</h2>
+      <h2 id="composeTitle">Post on LinkedIn</h2>
       <div class="draft">
-        <img id="composeCard" alt="The card you are posting" />
+        <fieldset>
+          <legend id="pickCount" role="status"></legend>
+          <div class="picks" id="picks"></div>
+        </fieldset>
         <label class="field"
-          ><span>Your post</span><textarea id="composeText" rows="6" maxlength="3000"></textarea>
+          ><span>Your post</span><textarea id="composeText" rows="4" maxlength="3000"></textarea>
         </label>
       </div>
       <p id="composeNow" role="status" hidden></p>
@@ -3108,19 +3156,22 @@
         }
         e.target.value = "";
       };
-      const cardFile = () =>
+      const cardFile = (i = ui.i, type = "image/png") =>
         new Promise((done) => {
           const c = sheet(W),
-            card = ui.cards[ui.i];
+            card = ui.cards[i];
           paint(c, card, ui.stats);
           c.toBlob(
             (b) =>
               done(
-                new File([b], `recapin-${ui.stats.year}-${card.id}.png`, {
-                  type: "image/png",
-                }),
+                new File(
+                  [b],
+                  `recapin-${ui.stats.year}-${card.id}.${type === "image/png" ? "png" : "jpg"}`,
+                  { type },
+                ),
               ),
-            "image/png",
+            type,
+            0.92,
           );
         });
       // Optional LinkedIn sign-in. It runs in a pop-up so files already added here are kept,
@@ -3215,7 +3266,7 @@
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
       };
-      // LinkedIn takes draft text in a link but no image, and its post box ignores pasted images, so the card is saved to add by hand.
+      // LinkedIn takes draft text in a link but no image, and its post box ignores pasted images, so the cards are saved to add by hand.
       const DRAFTS = {
         reach: (s) =>
           `My ${s.year} on LinkedIn: ${plural(s.reach.total, "impression")}. My best day was ${nice(s.reach.best.day)}, with ${nf(s.reach.best.impressions)}.`,
@@ -3231,32 +3282,70 @@
       };
       const STEPS =
         'LinkedIn opens with your text filled in. There, click the photo button <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.5 4h15v12h-15zM3 14l4.5-4.5 3.5 3.5 2-2 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="13.2" cy="7.6" r="1.2" fill="currentColor"/></svg> and choose <b></b> from your downloads. Nothing is posted until you press Post.';
-      let composing;
+      let composing = [], // every card, with whether it goes in the post
+        drafted = "";
+      const chosen = () => composing.filter((c) => c.box.checked);
+      const bytes = (files) => sum(files.map((f) => f.size));
+      function chose() {
+        const list = chosen(),
+          s = ui.stats;
+        $("pickCount").textContent = list.length
+          ? `${plural(list.length, "card")} in this post. Tap a card to add or remove it.`
+          : "Choose at least one card.";
+        $("composePost").disabled = $("composeGo").disabled = !list.length;
+        $("composeGo").textContent =
+          `Save ${list.length > 1 ? "cards" : "card"} and open LinkedIn`;
+        const names = $("composeNote").querySelector("b");
+        if (names) names.textContent = list.map((c) => c.file.name).join(", ");
+        // Keep the draft in step until the person changes it.
+        if (!list.length || $("composeText").value !== drafted) return;
+        drafted = $("composeText").value =
+          (list.length > 1
+            ? `My ${s.year} on LinkedIn, in ${list.length} cards.`
+            : DRAFTS[list[0].id](s)) + "\n\nMade with Recapin";
+      }
       $("post").onclick = async () => {
-        $("composeText").value =
-          DRAFTS[ui.cards[ui.i].id](ui.stats) + "\n\nMade with Recapin";
-        $("composeGo").disabled = true;
-        composing = await cardFile();
+        const files = await Promise.all(ui.cards.map((_, i) => cardFile(i)));
+        // The server takes about 4 MB in one go, so have smaller copies ready if all cards need more.
+        const small =
+          bytes(files) > 4e6
+            ? await Promise.all(ui.cards.map((_, i) => cardFile(i, "image/jpeg")))
+            : files;
+        composing.forEach((c) => URL.revokeObjectURL(c.img.src));
+        composing = ui.cards.map((card, i) => {
+          const label = document.createElement("label"),
+            box = document.createElement("input"),
+            img = new Image(),
+            tick = document.createElement("i");
+          box.type = "checkbox";
+          box.className = "sr";
+          box.checked = i === ui.i;
+          box.onchange = chose;
+          img.src = URL.createObjectURL(files[i]);
+          img.alt = card.title(ui.stats);
+          tick.textContent = "\u2713";
+          tick.setAttribute("aria-hidden", "true");
+          label.append(box, img, tick);
+          return { id: card.id, file: files[i], small: small[i], box, img, label };
+        });
+        $("picks").replaceChildren(...composing.map((c) => c.label));
         $("composeNote").innerHTML = STEPS;
-        $("composeNote").querySelector("b").textContent = composing.name;
-        URL.revokeObjectURL($("composeCard").src);
-        $("composeCard").src = URL.createObjectURL(composing);
-        $("composeGo").disabled = false;
+        $("composeText").value = drafted = "";
         readyToPost();
         $("compose").showModal();
       };
       $("composeClose").onclick = () => $("compose").close();
-      // Post now needs the site's server. The card goes to LinkedIn's pop-up only after the person
+      // Post now needs the site's server. The cards go to LinkedIn's pop-up only after the person
       // presses the button and allows it, so this page itself still has no network access.
       let posting = null;
       const POST_NOW =
-        "Post now publishes this card and text on your LinkedIn straight away, for anyone to see. LinkedIn asks for your permission first.";
+        "Post now publishes these cards and your text as one public post straight away. LinkedIn asks for your permission first.";
       function readyToPost(problem) {
         posting = null;
         const can =
           document.documentElement.dataset.signin === "on" && ui.raw === mine;
         $("composePost").hidden = $("composeNow").hidden = !can;
-        $("composePost").disabled = $("composeText").readOnly = false;
+        $("composeText").readOnly = $("picks").inert = false;
         $("composeGo").hidden = $("composeNote").hidden = false;
         $("composeGo").classList.toggle("plain", can);
         $("composeClose").textContent = "Cancel";
@@ -3264,7 +3353,8 @@
         $("composeNow").textContent = problem || POST_NOW;
         if (can)
           $("composeNote").firstChild.textContent =
-            "Or save the card and finish on LinkedIn, where your text is filled in. Click the photo button ";
+            "Or add them on LinkedIn yourself: click the photo button ";
+        chose();
       }
       // Closing before the card is handed over cancels it. After that, wait for LinkedIn's answer.
       $("compose").onclose = () => (posting = null);
@@ -3272,9 +3362,11 @@
         if (posting?.sent) e.preventDefault();
       };
       $("composePost").onclick = () => {
+        const list = chosen(),
+          full = list.map((c) => c.file);
         const job = {
           id: crypto.randomUUID(),
-          card: composing,
+          cards: bytes(full) > 4e6 ? list.map((c) => c.small) : full,
           text: $("composeText").value,
         };
         if (
@@ -3301,10 +3393,11 @@
         if (data.ready) {
           if (job.sent) return;
           job.sent = true;
-          posts.postMessage({ id: job.id, card: job.card, text: job.text });
+          posts.postMessage({ id: job.id, cards: job.cards, text: job.text });
           $("composePost").disabled = $("composeText").readOnly = true;
+          $("picks").inert = true;
           $("composeGo").hidden = $("composeClose").disabled = true;
-          $("composeNow").textContent = "Posting your card";
+          $("composeNow").textContent = `Posting ${plural(job.cards.length, "card")}`;
           job.timer = setTimeout(() => finishPost({ error: "unsure" }), 6e4);
           return;
         }
@@ -3325,7 +3418,7 @@
         posting = null;
         $("composePost").hidden = $("composeGo").hidden = true;
         $("composeNote").hidden = true;
-        $("composeText").readOnly = true;
+        $("composeText").readOnly = $("picks").inert = true;
         $("composeClose").textContent = "Close";
         $("composeClose").disabled = false;
         const a = document.createElement("a");
@@ -3338,7 +3431,7 @@
         $("composeNow").replaceChildren("Posted on LinkedIn. ", a);
       }
       $("composeGo").onclick = () => {
-        saveFile(composing);
+        chosen().forEach((c) => saveFile(c.file));
         const tab = open(
           "https://www.linkedin.com/feed/?shareActive=true&text=" +
             encodeURIComponent($("composeText").value),
@@ -3347,17 +3440,19 @@
         if (tab) tab.opener = null;
         else
           $("composeNote").textContent =
-            "The card is saved, but LinkedIn did not open. Allow pop-ups for this site, then try again.";
+            "Your cards are saved, but LinkedIn did not open. Allow pop-ups for this site, then try again.";
       };
       $("save").onclick = async () => saveFile(await cardFile());
-      // Phones can hand the image straight to the LinkedIn app.
+      // Phones can hand one image straight to the LinkedIn app.
       $("share").hidden = !(
         matchMedia("(pointer: coarse)").matches &&
         navigator.canShare?.({
           files: [new File(["x"], "x.png", { type: "image/png" })],
         })
       );
-      $("post").hidden = !$("share").hidden;
+      // Without Post now, phones only need the share button.
+      $("post").hidden =
+        !$("share").hidden && document.documentElement.dataset.signin !== "on";
       $("share").onclick = async () => {
         try {
           await navigator.share({ files: [await cardFile()] });
