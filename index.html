@@ -2073,6 +2073,7 @@
         sky: "#9ad7ff",
         leaf: "#0b6b4f",
         butter: "#ffe27a",
+        cream: "#fff3dc",
         white: "#ffffff",
       };
       const FACE = '"Gabarito",system-ui,sans-serif';
@@ -2566,9 +2567,9 @@
             "The one to post if you only share one." +
             (ui.photo ? "" : " Add your photo to put your face in the middle."),
           draw(ctx, p, s, t) {
-            p.fill(C.pink);
-            if (s.reach?.total) p.burst(s, W / 2, 372, 212, 165, t, [C.plum]);
-            else p.disc(W / 2, 372, 236, C.butter);
+            p.fill(C.cream);
+            if (s.reach?.total) p.burst(s, W / 2, 372, 212, 165, t, [C.orange]);
+            else p.disc(W / 2, 372, 236, C.orange);
             p.face(s, W / 2, 372, 194, C.plum, C.butter);
             p.text(
               s.name || "My year",
