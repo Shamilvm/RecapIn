@@ -334,8 +334,7 @@
       }
       .thumbs {
         display: grid;
-        grid-auto-flow: column;
-        grid-auto-columns: minmax(0, 1fr);
+        grid-template-columns: repeat(6, minmax(0, 1fr));
         gap: 0.5rem;
         margin-top: 0.9rem;
       }
@@ -1165,7 +1164,7 @@
           <div class="panel">
             <label class="drop own" id="own" hidden>
               <span>
-                <strong>This is sample data</strong>
+                <strong id="ownTitle"></strong>
                 <span id="ownNote" role="status"></span>
               </span>
               <span class="btn"
@@ -2560,15 +2559,7 @@
         );
         const r = ui.raw,
           gaps = [];
-        if (!r.analytics)
-          gaps.push(
-            "Add your analytics file to see impressions and your most seen post.",
-          );
-        if (!r.messages)
-          gaps.push(
-            "Add the larger data archive to see your most chatted person.",
-          );
-        else if (!ui.stats.person)
+        if (r.messages && !ui.stats.person)
           gaps.push(
             `No two-way chats found in ${YEAR}, so there is no most chatted person.`,
           );
@@ -2585,18 +2576,46 @@
         $("hideRow").hidden = true;
         $("prev").disabled = $("next").disabled = true;
       }
-      const OWN_NOTE = "Add your LinkedIn files to see your own cards.";
+      // What the upload card asks for next, or nothing once every card has its data.
+      function wanted(raw) {
+        if (raw !== mine)
+          return [
+            "This is sample data",
+            "Add your LinkedIn files to see your own cards. You can pick more than one.",
+          ];
+        if (!raw.analytics)
+          return [
+            "Add your analytics file too",
+            "The .xlsx unlocks your impressions and most seen post.",
+          ];
+        if (!raw.messages)
+          return [
+            "Add your data archive too",
+            "The .zip unlocks your most chatted person and your activity.",
+          ];
+        if (!raw.shares && !raw.comments && !raw.reactions)
+          return [
+            "Add your Complete archive too",
+            "This one has no posts, comments or reactions. LinkedIn emails the Complete .zip later.",
+          ];
+      }
       function openRecap(raw) {
-        const already = !$("recap").hidden;
+        const already = !$("recap").hidden,
+          more = already && ui.raw === raw;
         ui.raw = raw;
-        $("own").hidden = raw === mine;
+        const ask = wanted(raw);
+        $("own").hidden = !ask;
+        if (ask) [$("ownTitle").textContent, $("ownNote").textContent] = ask;
         $("back").textContent = raw === mine ? "Change files" : "Back";
-        $("ownNote").textContent = OWN_NOTE;
         ui.cards = [];
         ui.i = 0;
-        $("name").value = ui.me?.name || raw.name || "";
-        ui.ownName = false;
-        $("headline").value = raw.headline || "";
+        // Adding another file keeps what the person has already typed.
+        if (!more || !ui.ownName) {
+          $("name").value = ui.me?.name || raw.name || "";
+          ui.ownName = false;
+        }
+        if (!more || !$("headline").value)
+          $("headline").value = raw.headline || "";
         $("start").hidden = true;
         $("recap").hidden = false;
         scrollTo({ top: 0, behavior: "instant" });
