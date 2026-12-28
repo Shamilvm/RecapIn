@@ -1,5 +1,0 @@
-# The sign-in button only appears when LINKEDIN_CLIENT_ID is set, so the site also works without it.
-[build]
-  command = "mkdir -p dist && cp index.html dist/ && if [ -n \"$LINKEDIN_CLIENT_ID\" ]; then sed -i 's/data-signin=\"off\"/data-signin=\"on\"/' dist/index.html; fi"
-  publish = "dist"
-  functions = "netlify/functions"

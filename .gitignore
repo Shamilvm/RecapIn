@@ -1,4 +1,6 @@
-dist/
-.env
-.netlify/
 .claude/
+
+# LinkedIn exports hold private messages. Never commit them.
+*.xlsx
+*.csv
+*.zip
