@@ -1,6 +1,6 @@
-<img src="recapin-logo.svg" alt="RecapIn" width="240">
+<img src="assets/recapin-logo.svg" alt="Recapin" width="240">
 
-RecapIn turns your own LinkedIn files into cards you can share: your impressions, your most seen post, your busiest month, the person you chatted with most, your activity and a summary of the year.
+Recapin turns your own LinkedIn files into cards you can share: your impressions, your most seen post, your busiest month, the person you chatted with most, your activity and a summary of the year.
 
 Your files are read in your browser and are never uploaded.
 
@@ -60,6 +60,7 @@ Sign-in fills in the name and photo. LinkedIn does not share the headline this w
 | Path | What it is |
 | --- | --- |
 | `index.html` | The page, file readers and card drawing |
+| `assets/` | Logos |
 | `api/linkedin.mjs` | Optional LinkedIn sign-in |
 | `test/linkedin.test.mjs` | Tests for the sign-in |
 | `vercel.json` | Build settings and sign-in addresses |
@@ -82,4 +83,4 @@ The code is under the [MIT License](LICENSE). The built-in fonts keep their own 
 
 The built-in fonts, [Gabarito](https://github.com/naipefoundry/gabarito) and [Figtree](https://github.com/erikdkennedy/figtree), and Caveat Brush, which the logo lettering is drawn from, use the [SIL Open Font License 1.1](https://openfontlicense.org).
 
-RecapIn is not affiliated with or endorsed by LinkedIn. LinkedIn is a trademark of LinkedIn Corporation.
+Recapin is not affiliated with or endorsed by LinkedIn. LinkedIn is a trademark of LinkedIn Corporation.
