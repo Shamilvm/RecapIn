@@ -483,13 +483,6 @@
         --bg: #fff;
         font-weight: 700;
       }
-      #composeNote {
-        margin: 1rem 0;
-        overflow-wrap: anywhere;
-      }
-      #composeNote svg {
-        vertical-align: -0.25em;
-      }
       .draft {
         display: grid;
         gap: 1rem;
@@ -1472,14 +1465,12 @@
           <div class="picks" id="picks"></div>
         </fieldset>
         <label class="field"
-          ><span>Your post</span><textarea id="composeText" rows="4" maxlength="3000"></textarea>
+          ><span>Your post</span><textarea id="composeText" rows="9" maxlength="3000"></textarea>
         </label>
       </div>
-      <p id="composeNow" role="status" hidden></p>
-      <p id="composeNote" role="status"></p>
+      <p id="composeNow" role="status"></p>
       <div class="row">
-        <button class="btn" id="composePost" hidden>Post now</button>
-        <button class="btn" id="composeGo">Save card and open LinkedIn</button>
+        <button class="btn" id="composePost">Post now</button>
         <button class="btn plain" id="composeClose">Cancel</button>
       </div>
     </dialog>
@@ -2850,6 +2841,9 @@
         const ask = wanted(raw);
         $("own").hidden = !ask;
         $("kept").hidden = raw !== mine;
+        // Posting needs the site's server and the person's own cards.
+        $("post").hidden =
+          raw !== mine || document.documentElement.dataset.signin !== "on";
         if (ask) [$("ownTitle").textContent, $("ownNote").textContent] = ask;
         $("back").textContent = raw === mine ? "Change files" : "Back";
         ui.cards = [];
@@ -3267,22 +3261,74 @@
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
       };
-      // LinkedIn takes draft text in a link but no image, and its post box ignores pasted images, so the cards are saved to add by hand.
+      // Starting points for a post. Each uses the person's own numbers and never names anyone.
+      const lines = (...l) => l.filter(Boolean).join("\n\n");
+      const list = (...l) =>
+        l
+          .filter(Boolean)
+          .map((x) => "\u2022 " + x)
+          .join("\n");
+      const some = (n, w) => n > 0 && plural(n, w);
       const DRAFTS = {
         reach: (s) =>
-          `My ${s.year} on LinkedIn: ${plural(s.reach.total, "impression")}. My best day was ${nice(s.reach.best.day)}, with ${nf(s.reach.best.impressions)}.`,
+          lines(
+            `${plural(s.reach.total, "impression")} on LinkedIn in ${s.year}.`,
+            `My best day was ${nice(s.reach.best.day)}, with ${nf(s.reach.best.impressions)}. Every ray on this card is one day of the year.`,
+            "When was your best day?",
+          ),
         top: (s) =>
-          `My most seen post of ${s.year} got ${plural(s.top.n, "impression")}.`,
-        month: (s) =>
-          `${MONTHS[busiest(s).i]} was my busiest month on LinkedIn in ${s.year}.`,
+          lines(
+            `My most seen post of ${s.year} got ${plural(s.top.n, "impression")}.`,
+            `I shared it on ${nice(s.top.day)}.` +
+              (s.top.text ? " Here it is again, in case you missed it." : ""),
+            "Which of your posts did best this year?",
+          ),
+        month: (s) => {
+          const { i } = busiest(s);
+          return lines(
+            `${MONTHS[i]} was my busiest month on LinkedIn in ${s.year}.`,
+            s.reach?.total
+              ? `It brought in ${nf(s.reach.months[i])} of my ${plural(s.reach.total, "impression")} for the year.`
+              : "That's when I posted, commented and reacted the most.",
+            "Which month was yours?",
+          );
+        },
         person: (s) =>
-          `This is how much I talked with the person I chatted with most on LinkedIn in ${s.year}.`,
+          lines(
+            "My favourite part of LinkedIn isn't the feed. It's the conversations.",
+            `I swapped ${plural(s.person.sent + s.person.received, "message")} with the person I talked to most in ${s.year}.`,
+            "Who did you talk to most this year?",
+          ),
         activity: (s) =>
-          `What I did on LinkedIn in ${s.year}: ${plural(s.activity.posts, "post")}, ${plural(s.activity.comments, "comment")} and ${plural(s.activity.reactions, "reaction")}.`,
-        summary: (s) => `My ${s.year} on LinkedIn, on one card.`,
+          lines(
+            `What I did on LinkedIn in ${s.year}:`,
+            list(
+              some(s.activity.posts, "post"),
+              some(s.activity.comments, "comment"),
+              some(s.activity.reactions, "reaction"),
+              some(s.activity.connections, "new connection"),
+              s.activity.streak > 1 && `Longest streak: ${s.activity.streak} days`,
+            ),
+            "What did your year look like?",
+          ),
+        summary: (s) =>
+          lines(
+            `My ${s.year} on LinkedIn:`,
+            list(
+              some(s.reach?.total, "impression"),
+              some(s.followers, "new follower"),
+              s.top && `${plural(s.top.n, "impression")} on my best post`,
+              some(s.activity?.posts, "post"),
+              (s.reach?.total || s.activity) &&
+                `Busiest month: ${MONTHS[busiest(s).i]}`,
+              !s.reach?.total &&
+                s.person &&
+                `${plural(s.person.sent + s.person.received, "message")} with the person I talked to most`,
+            ),
+            "Thank you to everyone who read, replied or followed along.",
+            "How was your year?",
+          ),
       };
-      const STEPS =
-        'LinkedIn opens with your text filled in. There, click the photo button <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.5 4h15v12h-15zM3 14l4.5-4.5 3.5 3.5 2-2 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="13.2" cy="7.6" r="1.2" fill="currentColor"/></svg> and choose <b></b> from your downloads. Nothing is posted until you press Post.';
       let composing = [], // every card, with whether it goes in the post
         drafted = "";
       const chosen = () => composing.filter((c) => c.box.checked);
@@ -3293,17 +3339,12 @@
         $("pickCount").textContent = list.length
           ? `${plural(list.length, "card")} in this post. Tap a card to add or remove it.`
           : "Choose at least one card.";
-        $("composePost").disabled = $("composeGo").disabled = !list.length;
-        $("composeGo").textContent =
-          `Save ${list.length > 1 ? "cards" : "card"} and open LinkedIn`;
-        const names = $("composeNote").querySelector("b");
-        if (names) names.textContent = list.map((c) => c.file.name).join(", ");
+        $("composePost").disabled = !list.length;
         // Keep the draft in step until the person changes it.
         if (!list.length || $("composeText").value !== drafted) return;
         drafted = $("composeText").value =
-          (list.length > 1
-            ? `My ${s.year} on LinkedIn, in ${list.length} cards.`
-            : DRAFTS[list[0].id](s)) + "\n\nMade with Recapin";
+          DRAFTS[list.length > 1 ? "summary" : list[0].id](s) +
+          `\n\nMade with Recapin: ${location.host}`;
       }
       $("post").onclick = async () => {
         const files = await Promise.all(ui.cards.map((_, i) => cardFile(i)));
@@ -3330,7 +3371,6 @@
           return { id: card.id, file: files[i], small: small[i], box, img, label };
         });
         $("picks").replaceChildren(...composing.map((c) => c.label));
-        $("composeNote").innerHTML = STEPS;
         $("composeText").value = drafted = "";
         readyToPost();
         $("compose").showModal();
@@ -3343,18 +3383,11 @@
         "Post now publishes these cards and your text as one public post straight away. LinkedIn asks for your permission first.";
       function readyToPost(problem) {
         posting = null;
-        const can =
-          document.documentElement.dataset.signin === "on" && ui.raw === mine;
-        $("composePost").hidden = $("composeNow").hidden = !can;
+        $("composePost").hidden = false;
         $("composeText").readOnly = $("picks").inert = false;
-        $("composeGo").hidden = $("composeNote").hidden = false;
-        $("composeGo").classList.toggle("plain", can);
         $("composeClose").textContent = "Cancel";
         $("composeClose").disabled = false;
         $("composeNow").textContent = problem || POST_NOW;
-        if (can)
-          $("composeNote").firstChild.textContent =
-            "Or add them on LinkedIn yourself: click the photo button ";
         chose();
       }
       // Closing before the card is handed over cancels it. After that, wait for LinkedIn's answer.
@@ -3397,7 +3430,7 @@
           posts.postMessage({ id: job.id, cards: job.cards, text: job.text });
           $("composePost").disabled = $("composeText").readOnly = true;
           $("picks").inert = true;
-          $("composeGo").hidden = $("composeClose").disabled = true;
+          $("composeClose").disabled = true;
           $("composeNow").textContent = `Posting ${plural(job.cards.length, "card")}`;
           job.timer = setTimeout(() => finishPost({ error: "unsure" }), 6e4);
           return;
@@ -3417,8 +3450,7 @@
             }[error] || "LinkedIn did not accept the post. Nothing was posted.",
           );
         posting = null;
-        $("composePost").hidden = $("composeGo").hidden = true;
-        $("composeNote").hidden = true;
+        $("composePost").hidden = true;
         $("composeText").readOnly = $("picks").inert = true;
         $("composeClose").textContent = "Close";
         $("composeClose").disabled = false;
@@ -3431,18 +3463,6 @@
           : "https://www.linkedin.com/feed/";
         $("composeNow").replaceChildren("Posted on LinkedIn. ", a);
       }
-      $("composeGo").onclick = () => {
-        chosen().forEach((c) => saveFile(c.file));
-        const tab = open(
-          "https://www.linkedin.com/feed/?shareActive=true&text=" +
-            encodeURIComponent($("composeText").value),
-          "_blank",
-        );
-        if (tab) tab.opener = null;
-        else
-          $("composeNote").textContent =
-            "Your cards are saved, but LinkedIn did not open. Allow pop-ups for this site, then try again.";
-      };
       $("save").onclick = async () => saveFile(await cardFile());
       // Phones can hand one image straight to the LinkedIn app.
       $("share").hidden = !(
@@ -3451,9 +3471,6 @@
           files: [new File(["x"], "x.png", { type: "image/png" })],
         })
       );
-      // Without Post now, phones only need the share button.
-      $("post").hidden =
-        !$("share").hidden && document.documentElement.dataset.signin !== "on";
       $("share").onclick = async () => {
         try {
           await navigator.share({ files: [await cardFile()] });
