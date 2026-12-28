@@ -514,6 +514,20 @@
           max-width: 9rem;
         }
       }
+      .link {
+        padding: 0.7rem 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+        cursor: pointer;
+      }
+      .kept {
+        margin: 0;
+        font-size: 1rem;
+      }
       .field:has(input) {
         flex: 1 1 7.5rem;
         max-width: 17rem;
@@ -650,6 +664,62 @@
       }
       .top nav a:hover {
         text-decoration: underline;
+      }
+      .menu-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 48px;
+        height: 48px;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+      }
+      .top .menu-btn {
+        display: none;
+        margin-right: -10px;
+      }
+      .menu {
+        position: fixed;
+        inset: 0 0 0 auto;
+        width: min(19rem, 82vw);
+        height: 100dvh;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        padding: 1rem 1.5rem 2rem;
+        border: 0;
+        background: var(--bg);
+        color: var(--fg);
+        transition: transform 0.25s ease-out;
+      }
+      .menu .menu-btn {
+        display: flex;
+        margin: 0 -10px 0.5rem auto;
+      }
+      .menu::backdrop {
+        background: rgb(0 0 0 / 0.55);
+      }
+      .menu a {
+        display: flex;
+        align-items: center;
+        min-height: 60px;
+        border-bottom: 1px solid rgb(0 0 0 / 0.15);
+        font: 700 1.5rem var(--display);
+        text-decoration: none;
+      }
+      .menu a:last-child {
+        border: 0;
+      }
+      html:has(.menu[open]) {
+        overflow: hidden;
+      }
+      @starting-style {
+        .menu[open] {
+          transform: translateX(100%);
+        }
       }
       .band {
         background: var(--bg);
@@ -863,10 +933,10 @@
           padding-top: 1.5rem;
         }
         .top nav {
-          width: 100%;
-          justify-content: space-between;
-          gap: 0 0.5rem;
-          font-size: 1rem;
+          display: none;
+        }
+        .top .menu-btn {
+          display: inline-flex;
         }
         .gallery {
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -895,6 +965,9 @@
         .reply {
           animation: none;
         }
+        .menu {
+          transition: none;
+        }
       }
     </style>
   </head>
@@ -917,7 +990,38 @@
             <a href="#cards">Cards</a><a href="#files-guide">Get your files</a
             ><a href="#privacy">Privacy</a><a href="#questions">Questions</a>
           </nav>
+          <button
+            class="menu-btn"
+            id="menuOpen"
+            aria-label="Open menu"
+            aria-haspopup="dialog"
+          >
+            <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+              <path
+                d="M3 6h18M3 12h18M3 18h18"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
         </header>
+        <dialog class="menu" id="menu" aria-label="Menu">
+          <button class="menu-btn" id="menuClose" aria-label="Close menu">
+            <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+              <path
+                d="M5 5l14 14M19 5L5 19"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+          <nav aria-label="Page">
+            <a href="#cards">Cards</a><a href="#files-guide">Get your files</a
+            ><a href="#privacy">Privacy</a><a href="#questions">Questions</a>
+          </nav>
+        </dialog>
         <div class="wrap hero">
           <div>
             <h1>See your 2026 on LinkedIn</h1>
@@ -956,6 +1060,7 @@
               <button class="btn plain" id="sample">
                 Try it with sample data
               </button>
+              <button class="link" id="clearStart" hidden>Clear my data</button>
             </div>
             <p class="fine">
               No sign-up needed. Your files never leave your device.
@@ -1043,8 +1148,14 @@
               <p>
                 Your archive holds private messages, so this page is built
                 without a way to send them anywhere. Your browser reads the
-                files, draws the cards and forgets everything when you close the
-                tab.
+                files and draws the cards.
+              </p>
+              <p>
+                So a refresh does not lose your cards, this tab remembers what
+                they need, such as your numbers, name, photo and most chatted
+                person. It never keeps your messages or files. Closing the tab
+                normally clears it, but some browsers bring it back if you reopen
+                the tab. On a shared computer, use Clear my data first.
               </p>
               <p>
                 You can check this yourself: open the page, turn off your
@@ -1286,6 +1397,10 @@
               /></label>
               <div class="me signin"></div>
             </div>
+            <p class="kept" id="kept" hidden>
+              Your cards stay in this tab if you refresh.
+              <button class="link" id="clear">Clear my data</button>
+            </p>
           </div>
         </div>
       </section>
@@ -1881,8 +1996,8 @@
             weekdayOf: posts.length ? "posting" : "active",
           };
         }
-        const talk = raw.messages && readChats(raw.messages, raw.name);
-        if (talk) s.person = topPerson(talk, year);
+        const talk = raw.messages?.length && readChats(raw.messages, raw.name);
+        s.person = talk ? topPerson(talk, year) : raw.person;
         return s;
       }
 
@@ -2575,6 +2690,7 @@
         );
       }
       function show(animate) {
+        save();
         const card = ui.cards[ui.i],
           s = ui.stats;
         $("ptitle").textContent = card.title(s);
@@ -2669,6 +2785,7 @@
         ui.raw = raw;
         const ask = wanted(raw);
         $("own").hidden = !ask;
+        $("kept").hidden = raw !== mine;
         if (ask) [$("ownTitle").textContent, $("ownNote").textContent] = ask;
         $("back").textContent = raw === mine ? "Change files" : "Back";
         ui.cards = [];
@@ -2683,12 +2800,181 @@
         $("start").hidden = true;
         $("recap").hidden = false;
         scrollTo({ top: 0, behavior: "instant" });
-        if (!already) history.pushState({ recap: true }, "");
+        // After a refresh the browser is already on the recap's history entry.
+        if (!already && !history.state?.recap)
+          history.pushState({ recap: true }, "");
         build();
         $("next").focus({ preventScroll: true });
       }
 
       const mine = {};
+      function haveFiles() {
+        $("make").hidden = $("clearStart").hidden = !Object.keys(mine).length;
+        $("pickLabel").textContent = $("make").hidden
+          ? "Choose files"
+          : "Add another file";
+      }
+
+      /* ---------- Surviving a refresh ---------- */
+
+      // Session storage belongs to this tab and is never sent anywhere. It gets only what the cards
+      // need: no files, no messages and no contact lists.
+      const KEPT = "recapin";
+      let slimmed = null,
+        saving = 0,
+        ready = false; // nothing is saved until the last visit to this tab is restored
+      function slim(raw) {
+        const y = String(YEAR),
+          days = (l) => l.filter((d) => d.day?.startsWith(y)),
+          times = (l) => l?.filter((t) => iso(t).startsWith(y)),
+          { name, headline, analytics: a, shares } = raw,
+          { top, person } = compute(raw, YEAR),
+          only = (l) => l.filter((p) => p.url === top?.url);
+        return {
+          name,
+          headline,
+          analytics: a && {
+            daily: days(a.daily),
+            followers: days(a.followers),
+            top: {
+              impressions: only(a.top.impressions),
+              engagements: only(a.top.engagements),
+            },
+          },
+          // Post text is needed only for the top post, once the analytics file says which one that is.
+          shares: shares
+            ?.filter((p) => iso(p.at).startsWith(y))
+            .map((p) => ({
+              ...p,
+              text: !a || p.text === top?.text ? p.text.slice(0, 1000) : "",
+            })),
+          comments: times(raw.comments),
+          reactions: times(raw.reactions),
+          connections: times(raw.connections),
+          messages: raw.messages && [],
+          person: person || undefined,
+        };
+      }
+      const smallPhotos = new WeakMap();
+      function smallPhoto(img) {
+        if (!img) return null;
+        if (!smallPhotos.has(img)) {
+          const w = img.naturalWidth || img.width,
+            h = img.naturalHeight || img.height,
+            k = Math.min(1, 640 / Math.max(w, h)),
+            c = document.createElement("canvas"),
+            ctx = c.getContext("2d");
+          c.width = Math.max(1, Math.round(w * k));
+          c.height = Math.max(1, Math.round(h * k));
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          smallPhotos.set(img, c.toDataURL("image/jpeg", 0.88));
+        }
+        return smallPhotos.get(img);
+      }
+      function saveNow() {
+        clearTimeout(saving);
+        if (!ready) return;
+        try {
+          const has = Object.keys(mine).length > 0,
+            open = !$("recap").hidden;
+          if (!has && !ui.me && !open) return sessionStorage.removeItem(KEPT);
+          sessionStorage.setItem(
+            KEPT,
+            JSON.stringify({
+              year: YEAR,
+              view: !open ? "start" : ui.raw === mine ? "mine" : "sample",
+              card: ui.cards[ui.i]?.id,
+              mine: has ? (slimmed ||= slim(mine)) : null,
+              name: $("name").value,
+              headline: $("headline").value,
+              ownName: ui.ownName,
+              hide: ui.hide,
+              photo: ui.ownPhoto ? smallPhoto(ui.photo) : null,
+              me: ui.me && {
+                name: ui.me.name,
+                photo: smallPhoto(ui.me.photo),
+              },
+            }),
+          );
+        } catch {
+          // Blocked or full: the page still works, a refresh just starts over.
+          try {
+            sessionStorage.removeItem(KEPT);
+          } catch {}
+        }
+      }
+      function save() {
+        clearTimeout(saving);
+        saving = setTimeout(saveNow, 300);
+      }
+      addEventListener("pagehide", saveNow);
+      async function readPhoto(src) {
+        if (!/^data:image\/jpeg;base64,/.test(src || "")) return null;
+        const img = new Image();
+        img.alt = "";
+        img.src = src;
+        try {
+          await img.decode();
+        } catch {
+          return null;
+        }
+        smallPhotos.set(img, src);
+        return img;
+      }
+      async function restore() {
+        try {
+          const k = JSON.parse(sessionStorage.getItem(KEPT));
+          if (k?.year !== YEAR) return;
+          const [photo, face] = await Promise.all([
+            readPhoto(k.photo),
+            readPhoto(k.me?.photo),
+          ]);
+          // Files added while the photos were loading win over the saved copy.
+          if (Object.keys(mine).length || !$("recap").hidden) return;
+          if (k.mine) {
+            Object.assign(mine, k.mine);
+            const li = document.createElement("li");
+            li.textContent = "Your files from before the refresh: still added";
+            $("files").append(li);
+            haveFiles();
+          }
+          if (k.me) ui.me = { name: k.me.name, photo: face };
+          ui.photo = photo || face;
+          ui.ownPhoto = !!photo;
+          if (ui.photo) $("photoLabel").textContent = "Change your photo";
+          ui.hide = $("hide").checked = !!k.hide;
+          showMe();
+          if (k.view === "start" || (k.view === "mine" && !k.mine)) return;
+          openRecap(k.view === "mine" ? mine : sampleData());
+          $("name").value = k.name;
+          $("headline").value = k.headline;
+          ui.ownName = k.ownName;
+          ui.i = Math.max(
+            0,
+            ui.cards.findIndex((c) => c.id === k.card),
+          );
+          build(false);
+        } catch {
+          try {
+            sessionStorage.removeItem(KEPT);
+          } catch {}
+        } finally {
+          ready = true;
+          save();
+        }
+      }
+      let showMe = () => {}; // set below when sign-in is on
+      $("clear").onclick = $("clearStart").onclick = () => {
+        ready = false;
+        clearTimeout(saving);
+        try {
+          sessionStorage.removeItem(KEPT);
+        } catch {}
+        history.replaceState(null, "", location.pathname + location.search);
+        location.reload();
+      };
       async function addFiles(list) {
         if (list.length && $("files").getBoundingClientRect().bottom < 0)
           $("drop").scrollIntoView({ block: "center" });
@@ -2705,10 +2991,9 @@
             problems.push(li.textContent);
           }
         }
-        $("make").hidden = !Object.keys(mine).length;
-        $("pickLabel").textContent = $("make").hidden
-          ? "Choose files"
-          : "Add another file";
+        slimmed = null;
+        haveFiles();
+        save();
         $("file").value = "";
         return problems;
       }
@@ -2762,8 +3047,21 @@
         $("recap").hidden = true;
         $("start").hidden = false;
         scrollTo({ top: 0, behavior: "instant" });
+        save();
       }
       $("back").onclick = () => history.back();
+      $("menuOpen").onclick = () => $("menu").showModal();
+      $("menuClose").onclick = () => $("menu").close();
+      // Links close the menu too, and so does pressing outside it.
+      $("menu").onclick = (e) => {
+        const box = $("menu").getBoundingClientRect();
+        if (e.target.closest("a") || (e.target === $("menu") && e.clientX < box.left))
+          $("menu").close();
+      };
+      // Turning the phone or widening the window brings the normal links back.
+      matchMedia("(max-width: 820px)").onchange = (e) => {
+        if (!e.matches) $("menu").close();
+      };
       addEventListener("popstate", (e) => {
         if (e.state?.recap && ui.cards.length) {
           $("start").hidden = true;
@@ -2841,7 +3139,9 @@
           button.textContent = me ? "Sign out" : "Sign in with LinkedIn";
           button.className = me ? "btn plain" : "btn";
           button.onclick = me ? signOut : signIn;
+          save();
         };
+        showMe = show;
         const signIn = () => {
           if (!open("/auth/linkedin", "linkedin", "popup,width=520,height=700"))
             show(
@@ -2958,6 +3258,7 @@
           if (e.name !== "AbortError") $("save").click();
         }
       };
+      restore();
       // Canvas text does not wait for fonts, so load both character sets before drawing.
       Promise.all(
         [400, 700].map((w) => document.fonts.load(`${w} 40px Gabarito`, "ał")),

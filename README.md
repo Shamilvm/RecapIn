@@ -52,6 +52,7 @@ Sign-in fills in the name and photo. LinkedIn does not share the headline this w
 ## Privacy
 
 - The page's Content Security Policy blocks network requests from its code (`connect-src 'none'`), and fonts are built in. Once the page has loaded, it can make cards offline.
+- So a refresh does not lose the cards, the tab keeps what they need in `sessionStorage`: this year's numbers, name, photo and most chatted person. Files and messages are never kept. **Clear my data** removes it.
 - Message text is never shown. The chat card uses names, dates and counts, and the name can be hidden.
 - If someone signs in, the function asks LinkedIn for their name and photo, passes them to the page and stores nothing. It never receives their files.
 
