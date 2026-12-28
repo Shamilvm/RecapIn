@@ -62,7 +62,7 @@ Sign-in fills in the name and photo. LinkedIn does not share the headline this w
 | `index.html` | The page, file readers and card drawing |
 | `assets/` | Logos |
 | `api/linkedin.mjs` | Optional LinkedIn sign-in |
-| `test/linkedin.test.mjs` | Tests for the sign-in |
+| `test/` | Tests for the sign-in and the build |
 | `vercel.json` | Build settings and sign-in addresses |
 
 Run the tests with a current version of Node.js. There is nothing to install.
