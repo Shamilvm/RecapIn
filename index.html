@@ -457,6 +457,63 @@
         min-height: 48px;
         border-radius: 12px;
       }
+      #compose {
+        width: min(40rem, calc(100vw - 2rem));
+        padding: 1.5rem;
+        border: 2px solid var(--fg);
+        border-radius: 20px;
+        background: var(--bg);
+        color: var(--fg);
+      }
+      #compose::backdrop {
+        background: rgb(0 0 0 / 0.55);
+      }
+      #compose h2 {
+        margin: 0 0 1rem;
+        font-size: 1.6rem;
+      }
+      #compose .row {
+        margin: 0;
+      }
+      #composeNote {
+        margin: 1rem 0;
+        overflow-wrap: anywhere;
+      }
+      #composeNote svg {
+        vertical-align: -0.25em;
+      }
+      .draft {
+        display: grid;
+        grid-template-columns: 11rem minmax(0, 1fr);
+        gap: 1.25rem;
+      }
+      .draft img {
+        width: 100%;
+        border-radius: 12px;
+      }
+      .draft .field {
+        display: flex;
+        flex-direction: column;
+      }
+      .draft textarea {
+        flex: 1;
+        width: 100%;
+        padding: 0.7rem 0.9rem;
+        border: 2px solid var(--fg);
+        border-radius: 12px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        resize: none;
+      }
+      @media (max-width: 480px) {
+        .draft {
+          grid-template-columns: 1fr;
+        }
+        .draft img {
+          max-width: 9rem;
+        }
+      }
       .field:has(input) {
         flex: 1 1 7.5rem;
         max-width: 17rem;
@@ -1206,14 +1263,7 @@
                 <button class="btn plain" id="share" hidden>
                   Share this card
                 </button>
-                <a
-                  class="btn plain"
-                  id="post"
-                  href="https://www.linkedin.com/feed/?shareActive=true"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >Post on LinkedIn</a
-                >
+                <button class="btn plain" id="post">Post on LinkedIn</button>
                 <button class="btn plain" id="back">Change files</button>
               </div>
             </div>
@@ -1241,6 +1291,20 @@
       </section>
     </main>
 
+    <dialog id="compose" aria-labelledby="composeTitle">
+      <h2 id="composeTitle">Post this card on LinkedIn</h2>
+      <div class="draft">
+        <img id="composeCard" alt="The card you are posting" />
+        <label class="field"
+          ><span>Your post</span><textarea id="composeText" rows="6"></textarea>
+        </label>
+      </div>
+      <p id="composeNote" role="status"></p>
+      <div class="row">
+        <button class="btn" id="composeGo">Save card and open LinkedIn</button>
+        <button class="btn plain" id="composeClose">Cancel</button>
+      </div>
+    </dialog>
     <script>
       "use strict";
       const $ = (id) => document.getElementById(id);
@@ -2829,14 +2893,56 @@
         };
         show();
       }
-      $("save").onclick = async () => {
-        const f = await cardFile(),
-          a = document.createElement("a");
+      const saveFile = (f) => {
+        const a = document.createElement("a");
         a.href = URL.createObjectURL(f);
         a.download = f.name;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
       };
+      // LinkedIn takes draft text in a link but no image, and its post box ignores pasted images, so the card is saved to add by hand.
+      const DRAFTS = {
+        reach: (s) =>
+          `My ${s.year} on LinkedIn: ${plural(s.reach.total, "impression")}. My best day was ${nice(s.reach.best.day)}, with ${nf(s.reach.best.impressions)}.`,
+        top: (s) =>
+          `My most seen post of ${s.year} got ${plural(s.top.n, "impression")}.`,
+        month: (s) =>
+          `${MONTHS[busiest(s).i]} was my busiest month on LinkedIn in ${s.year}.`,
+        person: (s) =>
+          `This is how much I talked with the person I chatted with most on LinkedIn in ${s.year}.`,
+        activity: (s) =>
+          `What I did on LinkedIn in ${s.year}: ${plural(s.activity.posts, "post")}, ${plural(s.activity.comments, "comment")} and ${plural(s.activity.reactions, "reaction")}.`,
+        summary: (s) => `My ${s.year} on LinkedIn, on one card.`,
+      };
+      const STEPS =
+        'LinkedIn opens with your text filled in. There, click the photo button <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.5 4h15v12h-15zM3 14l4.5-4.5 3.5 3.5 2-2 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="13.2" cy="7.6" r="1.2" fill="currentColor"/></svg> and choose <b></b> from your downloads. Nothing is posted until you press Post.';
+      let composing;
+      $("post").onclick = async () => {
+        $("composeText").value =
+          DRAFTS[ui.cards[ui.i].id](ui.stats) + "\n\nMade with Recapin";
+        $("composeGo").disabled = true;
+        composing = await cardFile();
+        $("composeNote").innerHTML = STEPS;
+        $("composeNote").querySelector("b").textContent = composing.name;
+        URL.revokeObjectURL($("composeCard").src);
+        $("composeCard").src = URL.createObjectURL(composing);
+        $("composeGo").disabled = false;
+        $("compose").showModal();
+      };
+      $("composeClose").onclick = () => $("compose").close();
+      $("composeGo").onclick = () => {
+        saveFile(composing);
+        const tab = open(
+          "https://www.linkedin.com/feed/?shareActive=true&text=" +
+            encodeURIComponent($("composeText").value),
+          "_blank",
+        );
+        if (tab) tab.opener = null;
+        else
+          $("composeNote").textContent =
+            "The card is saved, but LinkedIn did not open. Allow pop-ups for this site, then try again.";
+      };
+      $("save").onclick = async () => saveFile(await cardFile());
       // Phones can hand the image straight to the LinkedIn app.
       $("share").hidden = !(
         matchMedia("(pointer: coarse)").matches &&
