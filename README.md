@@ -74,6 +74,10 @@ The year is set by `YEAR` in `index.html`. The page text and dates mention 2026 
 
 Issues and pull requests are welcome. Never attach a real LinkedIn export to one: it contains private messages.
 
+## License
+
+The code is under the [MIT License](LICENSE). The built-in fonts keep their own license, listed below.
+
 ## Credits
 
 The built-in fonts, [Gabarito](https://github.com/naipefoundry/gabarito) and [Figtree](https://github.com/erikdkennedy/figtree), and Caveat Brush, which the logo lettering is drawn from, use the [SIL Open Font License 1.1](https://openfontlicense.org).
