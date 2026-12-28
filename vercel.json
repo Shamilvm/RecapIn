@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "mkdir -p dist && cp index.html *.svg dist/ && if [ -n \"$LINKEDIN_CLIENT_ID\" ] && [ -n \"$LINKEDIN_CLIENT_SECRET\" ]; then sed -i 's/data-signin=\"off\"/data-signin=\"on\"/' dist/index.html; fi",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/auth/linkedin", "destination": "/api/linkedin" },
+    { "source": "/auth/linkedin/callback", "destination": "/api/linkedin" }
+  ]
+}

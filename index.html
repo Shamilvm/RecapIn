@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-signin="off">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,6 +25,7 @@
   --bg:#fff; --fg:#000;
   --display:"Gabarito",system-ui,sans-serif; --face:"Figtree",system-ui,sans-serif;
 }
+[data-signin=off] .signin{display:none!important}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font:400 1.125rem/1.5 var(--face)}
@@ -72,6 +73,7 @@ label.btn:focus-within{outline:3px solid var(--fg);outline-offset:4px}
 .thumbs canvas{border-radius:7px}
 .panel h1{font-size:clamp(2rem,min(4.4vw,8svh),4rem);line-height:1;margin-bottom:.75rem}
 .panel .row{margin:0}
+.panel .signin.done{display:none}
 .hero .row{margin:1rem 0}
 .hero .fine{margin:0}
 .actions{display:grid;gap:.75rem;justify-items:start}
@@ -173,8 +175,9 @@ html{scroll-behavior:smooth}
         <div class="row">
           <button class="btn" id="make" hidden>Show my recap</button>
           <button class="btn plain" id="sample">Try it with sample data</button>
+          <button class="btn plain signin" type="button">Sign in with LinkedIn</button>
         </div>
-        <p class="fine">No sign-up needed. Your files never leave your device. <a href="#files-guide">Where do I get the files?</a></p>
+        <p class="fine"><span role="status" id="signinNote">No sign-up needed.</span> Your files never leave your device. <a href="#files-guide">Where do I get the files?</a></p>
       </div>
       <figure class="fan" id="fan"><figcaption>Examples made from sample data</figcaption></figure>
     </div>
@@ -216,6 +219,7 @@ html{scroll-behavior:smooth}
         <p>Your archive holds private messages, so this page is built without a way to send them anywhere. Your browser reads the files, draws the cards and forgets everything when you close the tab.</p>
         <p>You can check this yourself: open the page, turn off your internet, then make your cards. It still works.</p>
         <p>Message text is never shown. The chat card uses only names, dates and counts, and you can hide the name before you share.</p>
+        <p class="signin">If you choose to sign in with LinkedIn, our server passes your name and photo to this page and keeps nothing. Your files are never part of that.</p>
       </div>
     </div></section>
 
@@ -265,6 +269,8 @@ html{scroll-behavior:smooth}
           <label class="field"><span>Your name</span><input type="text" id="name" maxlength="60" autocomplete="off"></label>
           <label class="field"><span>Your headline</span><input type="text" id="headline" maxlength="220" autocomplete="off"></label>
           <label class="btn plain"><span id="photoLabel">Add your photo</span><input class="sr" id="photo" type="file" accept="image/*"></label>
+          <button class="btn plain signin" type="button">Sign in with LinkedIn</button>
+          <p class="fine signin" role="status" id="signinError" hidden></p>
           <button class="btn plain" id="back">Change files</button>
         </div>
       </div>
@@ -757,7 +763,7 @@ function sampleData() {
 
 /* ---------- Page ---------- */
 
-const ui = { raw: {}, stats: null, cards: [], i: 0, hide: false, photo: null, frame: 0 };
+const ui = { raw: {}, stats: null, cards: [], i: 0, hide: false, photo: null, ownPhoto: false, ownName: false, me: null, frame: 0 };
 const paint = (canvas, card, s, t = 1) => { const ctx = canvas.getContext('2d'); ctx.setTransform(canvas.width / W, 0, 0, canvas.width / W, 0, 0); card.draw(ctx, pen(ctx), s, t); };
 const sheet = w => Object.assign(document.createElement('canvas'), { width: w, height: w * 1.25 });
 
@@ -804,7 +810,7 @@ function build(animate = true) {
 }
 function openRecap(raw) {
   ui.raw = raw; ui.cards = []; ui.i = 0;
-  $('name').value = raw.name || '';
+  $('name').value = ui.me?.name || raw.name || ''; ui.ownName = false;
   $('headline').value = raw.headline || '';
   $('start').hidden = true; $('recap').hidden = false; scrollTo({ top: 0, behavior: 'instant' });
   history.pushState({ recap: true }, '');
@@ -845,11 +851,12 @@ addEventListener('popstate', e => {
   else if (!$('recap').hidden) closeRecap();
 });
 $('again').onclick = () => $('file').click();
+$('name').addEventListener('input', () => { ui.ownName = true; });
 $('name').oninput = $('headline').oninput = () => build(false);
 $('hide').onchange = e => { ui.hide = e.target.checked; thumbs(); show(false); };
 $('photo').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { ui.photo = await createImageBitmap(f); $('photoLabel').textContent = 'Change your photo'; build(false); }
+  try { ui.photo = await createImageBitmap(f); ui.ownPhoto = true; $('photoLabel').textContent = 'Change your photo'; build(false); }
   catch { $('photoLabel').textContent = 'That image could not be read. Try a JPG or PNG'; }
   e.target.value = '';
 };
@@ -857,6 +864,27 @@ const cardFile = () => new Promise(done => {
   const c = sheet(W), card = ui.cards[ui.i]; paint(c, card, ui.stats);
   c.toBlob(b => done(new File([b], `recapin-${ui.stats.year}-${card.id}.png`, { type: 'image/png' })), 'image/png');
 });
+// Optional LinkedIn sign-in. It runs in a pop-up so files already added here are kept,
+// and the result arrives over a same-site channel, so this page still needs no network access.
+if (document.documentElement.dataset.signin === 'on') {
+  const buttons = [...document.querySelectorAll('button.signin')];
+  const say = (label, note) => { buttons.forEach(b => b.textContent = label); $('signinNote').textContent = $('signinError').textContent = note; $('signinError').hidden = false; };
+  buttons.forEach(b => b.onclick = () => {
+    if (!open('/auth/linkedin', 'linkedin', 'popup,width=520,height=700')) say('Allow pop-ups, then try again', 'Your browser blocked the sign-in window.');
+  });
+  new BroadcastChannel('linkedin-sign-in').onmessage = async ({ data }) => {
+    if (data.error) return say('Sign in with LinkedIn', { cancelled: 'Sign-in cancelled. You can still make your cards.', expired: 'That sign-in expired. Try again.', setup: 'Sign-in is not set up on this site yet.' }[data.error] || 'LinkedIn sign-in did not work. Try again, or type your name instead.');
+    ui.me = { name: data.name };
+    if (data.name && !ui.ownName) $('name').value = data.name;
+    if (!ui.ownPhoto && /^data:image\/(jpeg|png|webp);base64,/.test(data.photo || '')) {
+      const img = new Image(); img.src = data.photo;
+      try { await img.decode(); ui.photo = img; $('photoLabel').textContent = 'Change your photo'; } catch { /* keep the initials */ }
+    }
+    buttons.forEach(b => b.classList.toggle('done', true));
+    say('Signed in with LinkedIn', data.name ? `Signed in as ${data.name}.` : 'Signed in with LinkedIn.');
+    if (!$('recap').hidden) build(false);
+  };
+}
 $('save').onclick = async () => {
   const f = await cardFile(), a = document.createElement('a');
   a.href = URL.createObjectURL(f); a.download = f.name; a.click();

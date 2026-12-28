@@ -4,3 +4,7 @@
 *.xlsx
 *.csv
 *.zip
+
+dist/
+.env*
+.vercel/
