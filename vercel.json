@@ -5,6 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/auth/linkedin", "destination": "/api/linkedin" },
-    { "source": "/auth/linkedin/callback", "destination": "/api/linkedin" }
+    { "source": "/auth/linkedin/callback", "destination": "/api/linkedin" },
+    { "source": "/auth/linkedin/post", "destination": "/api/linkedin" }
   ]
 }

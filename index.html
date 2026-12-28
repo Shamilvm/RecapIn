@@ -16,7 +16,7 @@
     <meta property="og:title" content="See your 2026 on LinkedIn" />
     <meta
       property="og:description"
-      content="Turn your own LinkedIn files into cards you can share. Nothing is uploaded."
+      content="Turn your own LinkedIn files into cards you can share. Your files are never uploaded."
     />
     <meta name="theme-color" content="#ffffff" />
     <link
@@ -474,6 +474,14 @@
       }
       #compose .row {
         margin: 0;
+      }
+      #composeNow {
+        margin: 1rem 0;
+      }
+      #composePost {
+        --fg: var(--accent);
+        --bg: #fff;
+        font-weight: 700;
       }
       #composeNote {
         margin: 1rem 0;
@@ -1170,6 +1178,11 @@
                 name and photo to this page and keeps nothing. Your files are
                 never part of that.
               </p>
+              <p class="signin">
+                If you choose Post now, that one card and its text go through
+                our server to LinkedIn. Our server keeps neither, and it forgets
+                your permission as soon as the post is sent.
+              </p>
             </div>
           </div>
         </section>
@@ -1411,11 +1424,13 @@
       <div class="draft">
         <img id="composeCard" alt="The card you are posting" />
         <label class="field"
-          ><span>Your post</span><textarea id="composeText" rows="6"></textarea>
+          ><span>Your post</span><textarea id="composeText" rows="6" maxlength="3000"></textarea>
         </label>
       </div>
+      <p id="composeNow" role="status" hidden></p>
       <p id="composeNote" role="status"></p>
       <div class="row">
+        <button class="btn" id="composePost" hidden>Post now</button>
         <button class="btn" id="composeGo">Save card and open LinkedIn</button>
         <button class="btn plain" id="composeClose">Cancel</button>
       </div>
@@ -3227,9 +3242,101 @@
         URL.revokeObjectURL($("composeCard").src);
         $("composeCard").src = URL.createObjectURL(composing);
         $("composeGo").disabled = false;
+        readyToPost();
         $("compose").showModal();
       };
       $("composeClose").onclick = () => $("compose").close();
+      // Post now needs the site's server. The card goes to LinkedIn's pop-up only after the person
+      // presses the button and allows it, so this page itself still has no network access.
+      let posting = null;
+      const POST_NOW =
+        "Post now publishes this card and text on your LinkedIn straight away, for anyone to see. LinkedIn asks for your permission first.";
+      function readyToPost(problem) {
+        posting = null;
+        const can =
+          document.documentElement.dataset.signin === "on" && ui.raw === mine;
+        $("composePost").hidden = $("composeNow").hidden = !can;
+        $("composePost").disabled = $("composeText").readOnly = false;
+        $("composeGo").hidden = $("composeNote").hidden = false;
+        $("composeGo").classList.toggle("plain", can);
+        $("composeClose").textContent = "Cancel";
+        $("composeClose").disabled = false;
+        $("composeNow").textContent = problem || POST_NOW;
+        if (can)
+          $("composeNote").firstChild.textContent =
+            "Or save the card and finish on LinkedIn, where your text is filled in. Click the photo button ";
+      }
+      // Closing before the card is handed over cancels it. After that, wait for LinkedIn's answer.
+      $("compose").onclose = () => (posting = null);
+      $("compose").oncancel = (e) => {
+        if (posting?.sent) e.preventDefault();
+      };
+      $("composePost").onclick = () => {
+        const job = {
+          id: crypto.randomUUID(),
+          card: composing,
+          text: $("composeText").value,
+        };
+        if (
+          !open(
+            "/auth/linkedin?post=" + job.id,
+            "linkedin",
+            "popup,width=520,height=700",
+          )
+        )
+          return readyToPost(
+            "Your browser blocked the LinkedIn window. Allow pop-ups for this site, then try again.",
+          );
+        posting = job;
+        $("composeNow").textContent =
+          "Allow posting in the LinkedIn window. If you closed it, press Post now again.";
+      };
+      const posts =
+        document.documentElement.dataset.signin === "on"
+          ? new BroadcastChannel("linkedin-post")
+          : {};
+      posts.onmessage = ({ data }) => {
+        const job = posting;
+        if (!job || data.id !== job.id) return;
+        if (data.ready) {
+          if (job.sent) return;
+          job.sent = true;
+          posts.postMessage({ id: job.id, card: job.card, text: job.text });
+          $("composePost").disabled = $("composeText").readOnly = true;
+          $("composeGo").hidden = $("composeClose").disabled = true;
+          $("composeNow").textContent = "Posting your card";
+          job.timer = setTimeout(() => finishPost({ error: "unsure" }), 6e4);
+          return;
+        }
+        if (data.result) finishPost(data.result);
+      };
+      function finishPost({ url, error }) {
+        clearTimeout(posting?.timer);
+        if (error)
+          return readyToPost(
+            {
+              cancelled: "Posting cancelled. Nothing was posted.",
+              expired: "That took too long, so nothing was posted. Try again.",
+              setup: "Posting is not set up on this site yet. Nothing was posted.",
+              unsure:
+                "LinkedIn did not confirm the post. Check your profile before you try again, so it is not posted twice.",
+            }[error] || "LinkedIn did not accept the post. Nothing was posted.",
+          );
+        posting = null;
+        $("composePost").hidden = $("composeGo").hidden = true;
+        $("composeNote").hidden = true;
+        $("composeText").readOnly = true;
+        $("composeClose").textContent = "Close";
+        $("composeClose").disabled = false;
+        const a = document.createElement("a");
+        a.textContent = "See your post";
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.href = /^https:\/\/www\.linkedin\.com\/feed\//.test(url)
+          ? url
+          : "https://www.linkedin.com/feed/";
+        $("composeNow").replaceChildren("Posted on LinkedIn. ", a);
+      }
       $("composeGo").onclick = () => {
         saveFile(composing);
         const tab = open(
